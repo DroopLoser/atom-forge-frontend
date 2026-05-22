@@ -1,65 +1,774 @@
-import Image from "next/image";
+"use client";
+
+import { useState, useEffect, useMemo } from "react";
+
+type Molecule = {
+  systematic_name?: string;
+  chemical_name?: string;
+  name?: string;
+  common_name?: string;
+  iupac_name?: string;
+  iupac?: string;
+  smiles: string;
+  formula?: string;
+  selected_property?: string;
+  predicted_property?: number;
+  predicted_value?: number;
+  target_property?: number | string;
+  error?: number;
+  accuracy?: number;
+  image_base64?: string;
+  image?: string;
+};
+
+const PROPERTY_OPTIONS = ["MolWt", "LogP", "TPSA", "HBD", "HBA", "QED"];
+
+const PARTICLES = Array.from({ length: 18 }, (_, i) => ({
+  id: i,
+  left: `${(i * 5.7 + 3) % 100}%`,
+  width: `${2 + (i % 3)}px`,
+  height: `${2 + (i % 3)}px`,
+  duration: `${12 + (i % 8) * 2}s`,
+  delay: `${-(i * 1.3)}s`,
+  opacity: 0.3 + (i % 4) * 0.12,
+}));
 
 export default function Home() {
+  const [targetProperty, setTargetProperty] = useState("QED");
+  const [targetValue, setTargetValue] = useState("0.8");
+  const [numSamples, setNumSamples] = useState(300);
+  const [molecules, setMolecules] = useState<Molecule[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
+
+  const generateMolecules = async () => {
+    setLoading(true);
+    setMolecules([]);
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/generate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          property: targetProperty,
+          target: Number(targetValue),
+          samples: numSamples,
+        }),
+      });
+      const data = await response.json();
+      setMolecules(data.results || []);
+    } catch (error) {
+      console.error(error);
+      alert("Failed to generate molecules.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=DM+Sans:wght@300;400;500&display=swap');
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        .af-root {
+          min-height: 100vh;
+          background: #020c14;
+          color: #d0eef7;
+          font-family: 'DM Sans', sans-serif;
+          overflow-x: hidden;
+          position: relative;
+        }
+
+        /* ── BACKGROUND ── */
+        .af-grid {
+          position: fixed; inset: 0; pointer-events: none; z-index: 0;
+          background-image:
+            linear-gradient(rgba(0,229,255,0.035) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0,229,255,0.035) 1px, transparent 1px);
+          background-size: 44px 44px;
+        }
+        .af-scanlines {
+          position: fixed; inset: 0; pointer-events: none; z-index: 1;
+          background: repeating-linear-gradient(
+            to bottom,
+            transparent 0px, transparent 3px,
+            rgba(0,229,255,0.012) 3px, rgba(0,229,255,0.012) 4px
+          );
+        }
+        .af-sweep {
+          position: fixed; left: 0; right: 0; height: 2px; z-index: 2; pointer-events: none;
+          background: linear-gradient(90deg, transparent, rgba(0,229,255,0.5), transparent);
+          animation: afSweep 7s linear infinite;
+        }
+        @keyframes afSweep {
+          0%   { top: -2px; opacity: 0; }
+          4%   { opacity: 1; }
+          96%  { opacity: 0.7; }
+          100% { top: 100vh; opacity: 0; }
+        }
+
+        /* ── PARTICLES ── */
+        .af-particle {
+          position: fixed; border-radius: 50%;
+          background: rgba(0,229,255,0.55);
+          animation: afFloat linear infinite;
+          pointer-events: none; z-index: 1;
+        }
+        @keyframes afFloat {
+          0%   { transform: translateY(105vh) scale(0.8) rotate(0deg); opacity: 0; }
+          8%   { opacity: 1; }
+          92%  { opacity: 0.8; }
+          100% { transform: translateY(-120px) scale(1.1) rotate(540deg); opacity: 0; }
+        }
+
+        /* ── AMBIENT GLOW BLOBS ── */
+        .af-blob {
+          position: fixed; border-radius: 50%; pointer-events: none; z-index: 0;
+          filter: blur(120px); animation: afPulseBlob 8s ease-in-out infinite alternate;
+        }
+        .af-blob-1 {
+          width: 600px; height: 600px; top: -200px; left: -100px;
+          background: rgba(0,229,255,0.04);
+        }
+        .af-blob-2 {
+          width: 500px; height: 500px; bottom: -150px; right: -80px;
+          background: rgba(140,0,255,0.05);
+          animation-delay: -4s;
+        }
+        @keyframes afPulseBlob {
+          from { opacity: 0.6; transform: scale(1); }
+          to   { opacity: 1;   transform: scale(1.15); }
+        }
+
+        /* ── TITLE ── */
+        .af-hero { padding: 72px 16px 0; text-align: center; }
+        .af-eyebrow {
+          font-family: 'Space Mono', monospace;
+          font-size: 11px; letter-spacing: 0.22em;
+          color: rgba(0,229,255,0.55); text-transform: uppercase;
+          margin-bottom: 18px;
+          animation: afFadeUp 0.8s both;
+        }
+        .af-title {
+          font-family: 'Orbitron', monospace;
+          font-weight: 900;
+          font-size: clamp(3.2rem, 10vw, 7.5rem);
+          letter-spacing: 0.08em;
+          line-height: 1;
+          background: linear-gradient(130deg, #00e5ff 0%, #80ffdb 35%, #00bcd4 60%, #aa00ff 100%);
+          background-size: 220% 220%;
+          -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+          animation: afTitleShimmer 5s ease infinite, afFadeUp 0.9s 0.1s both;
+          filter: drop-shadow(0 0 28px rgba(0,229,255,0.25));
+        }
+        @keyframes afTitleShimmer {
+          0%,100% { background-position: 0% 50%; }
+          50%     { background-position: 100% 50%; }
+        }
+        .af-subtitle-text {
+          margin: 22px auto 0; max-width: 680px;
+          font-size: 15px; line-height: 1.75;
+          color: rgba(208,238,247,0.52);
+          animation: afFadeUp 0.9s 0.2s both;
+        }
+        @keyframes afFadeUp {
+          from { opacity: 0; transform: translateY(18px); }
+          to   { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ── MAIN PANEL ── */
+        .af-main { padding: 48px 16px 80px; display: flex; justify-content: center; }
+        .af-panel {
+          width: 100%; max-width: 920px;
+          background: rgba(2,12,22,0.82);
+          border: 1px solid rgba(0,229,255,0.13);
+          border-radius: 28px;
+          backdrop-filter: blur(24px);
+          padding: 40px;
+          position: relative; overflow: hidden;
+          box-shadow:
+            0 0 0 1px rgba(0,229,255,0.04) inset,
+            0 40px 120px rgba(0,0,0,0.5),
+            0 0 80px rgba(0,229,255,0.04);
+          animation: afFadeUp 1s 0.3s both;
+        }
+        .af-panel-top-line {
+          position: absolute; top: 0; left: 0; right: 0; height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(0,229,255,0.55), rgba(140,0,255,0.35), transparent);
+        }
+        /* corner brackets */
+        .af-c { position: absolute; width: 18px; height: 18px; }
+        .af-c-tl { top: 14px; left: 14px; border-top: 1.5px solid rgba(0,229,255,0.35); border-left: 1.5px solid rgba(0,229,255,0.35); }
+        .af-c-tr { top: 14px; right: 14px; border-top: 1.5px solid rgba(0,229,255,0.35); border-right: 1.5px solid rgba(0,229,255,0.35); }
+        .af-c-bl { bottom: 14px; left: 14px; border-bottom: 1.5px solid rgba(0,229,255,0.35); border-left: 1.5px solid rgba(0,229,255,0.35); }
+        .af-c-br { bottom: 14px; right: 14px; border-bottom: 1.5px solid rgba(0,229,255,0.35); border-right: 1.5px solid rgba(0,229,255,0.35); }
+
+        /* ── FORM SECTION HEADER ── */
+        .af-section-title {
+          font-family: 'Orbitron', monospace;
+          font-size: 17px; font-weight: 700;
+          color: #d0eef7; letter-spacing: 0.06em;
+          margin-bottom: 4px;
+        }
+        .af-section-sub {
+          font-size: 13px; color: rgba(208,238,247,0.42);
+          margin-bottom: 28px;
+        }
+        .af-dna-icon { margin-right: 8px; }
+
+        /* ── LABEL ── */
+        .af-label {
+          display: block;
+          font-family: 'Space Mono', monospace;
+          font-size: 10px; letter-spacing: 0.16em;
+          text-transform: uppercase;
+          color: rgba(0,229,255,0.55);
+          margin-bottom: 8px;
+        }
+
+        /* ── SELECT ── */
+        .af-select {
+          width: 100%; padding: 13px 16px;
+          background: rgba(0,0,0,0.45);
+          border: 1px solid rgba(0,229,255,0.14);
+          border-radius: 12px;
+          color: #d0eef7;
+          font-family: 'Space Mono', monospace; font-size: 13px;
+          outline: none; cursor: pointer;
+          transition: border-color 0.25s, box-shadow 0.25s;
+          appearance: none; -webkit-appearance: none;
+        }
+        .af-select:focus {
+          border-color: rgba(0,229,255,0.5);
+          box-shadow: 0 0 0 3px rgba(0,229,255,0.08), 0 0 20px rgba(0,229,255,0.12);
+        }
+        .af-select option { background: #020c14; }
+
+        /* ── INPUT ── */
+        .af-input {
+          flex: 1; padding: 13px 16px;
+          background: rgba(0,0,0,0.45);
+          border: 1px solid rgba(0,229,255,0.14);
+          border-radius: 12px;
+          color: #d0eef7;
+          font-family: 'Space Mono', monospace; font-size: 13px;
+          outline: none;
+          transition: border-color 0.25s, box-shadow 0.25s;
+        }
+        .af-input:focus {
+          border-color: rgba(0,229,255,0.5);
+          box-shadow: 0 0 0 3px rgba(0,229,255,0.08), 0 0 20px rgba(0,229,255,0.12);
+        }
+
+        /* ── SMALL BUTTON ── */
+        .af-btn-sm {
+          padding: 12px 16px;
+          background: rgba(0,229,255,0.07);
+          border: 1px solid rgba(0,229,255,0.22);
+          border-radius: 10px;
+          color: #00e5ff;
+          font-family: 'Space Mono', monospace; font-size: 13px;
+          cursor: pointer;
+          transition: background 0.2s, box-shadow 0.2s, transform 0.15s;
+          white-space: nowrap;
+        }
+        .af-btn-sm:hover {
+          background: rgba(0,229,255,0.15);
+          box-shadow: 0 0 14px rgba(0,229,255,0.2);
+          transform: translateY(-1px);
+        }
+        .af-btn-sm:active { transform: scale(0.97); }
+
+        /* ── COUNTER BOX ── */
+        .af-counter-box {
+          display: flex; align-items: center; justify-content: space-between;
+          padding: 10px 14px;
+          background: rgba(0,0,0,0.45);
+          border: 1px solid rgba(0,229,255,0.14);
+          border-radius: 12px;
+          transition: border-color 0.25s;
+        }
+        .af-counter-box:hover { border-color: rgba(0,229,255,0.28); }
+        .af-counter-num {
+          font-family: 'Orbitron', monospace;
+          font-size: 22px; font-weight: 700;
+          color: #00e5ff;
+          text-shadow: 0 0 20px rgba(0,229,255,0.45);
+          letter-spacing: 0.04em;
+        }
+
+        /* ── GENERATE BUTTON ── */
+        .af-btn-generate-wrap { position: relative; }
+        .af-btn-generate {
+          width: 100%; padding: 17px;
+          background: linear-gradient(135deg,
+            rgba(0,229,255,0.12) 0%,
+            rgba(0,160,200,0.1) 50%,
+            rgba(140,0,255,0.12) 100%);
+          border: 1px solid rgba(0,229,255,0.38);
+          border-radius: 14px;
+          color: #00e5ff;
+          font-family: 'Orbitron', monospace;
+          font-weight: 700; font-size: 13px;
+          letter-spacing: 0.18em; text-transform: uppercase;
+          cursor: pointer; position: relative; overflow: hidden;
+          transition: all 0.3s cubic-bezier(0.23,1,0.32,1);
+        }
+        .af-btn-generate:not(:disabled):hover {
+          border-color: rgba(0,229,255,0.75);
+          box-shadow: 0 0 35px rgba(0,229,255,0.28), 0 0 80px rgba(0,229,255,0.1), 0 4px 30px rgba(0,0,0,0.4);
+          transform: translateY(-2px);
+          background: linear-gradient(135deg,
+            rgba(0,229,255,0.22) 0%,
+            rgba(0,160,200,0.18) 50%,
+            rgba(140,0,255,0.18) 100%);
+        }
+        .af-btn-generate:active:not(:disabled) { transform: scale(0.99); }
+        .af-btn-generate:disabled { opacity: 0.45; cursor: not-allowed; }
+        .af-pulse-ring {
+          position: absolute; inset: 0; border-radius: 14px;
+          border: 1px solid rgba(0,229,255,0.4);
+          animation: afPulseRing 2.4s ease-out infinite;
+          pointer-events: none;
+        }
+        .af-pulse-ring-2 { animation-delay: 0.8s; }
+        .af-pulse-ring-3 { animation-delay: 1.6s; }
+        @keyframes afPulseRing {
+          0%   { opacity: 0.8; transform: scale(1); }
+          100% { opacity: 0;   transform: scale(1.06); }
+        }
+        /* ripple */
+        .af-btn-generate::after {
+          content: ''; position: absolute;
+          top: 50%; left: 50%; width: 0; height: 0;
+          background: rgba(0,229,255,0.12); border-radius: 50%;
+          transform: translate(-50%,-50%);
+          transition: width 0.5s, height 0.5s, opacity 0.5s;
+          opacity: 0;
+        }
+        .af-btn-generate:active::after { width: 500px; height: 500px; opacity: 1; }
+
+        /* ── LOADING ── */
+        .af-loading-dots { display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .af-dot {
+          width: 7px; height: 7px; border-radius: 50%;
+          background: #00e5ff;
+          box-shadow: 0 0 8px rgba(0,229,255,0.9);
+          animation: afDotBounce 1.2s ease-in-out infinite;
+        }
+        .af-dot:nth-child(2) { animation-delay: 0.15s; }
+        .af-dot:nth-child(3) { animation-delay: 0.30s; }
+        @keyframes afDotBounce {
+          0%,100% { opacity: 0.25; transform: scale(0.75) translateY(0); }
+          50%     { opacity: 1;    transform: scale(1.2)  translateY(-4px); }
+        }
+
+        /* ── SEPARATOR ── */
+        .af-sep {
+          height: 1px; margin: 8px 0;
+          background: linear-gradient(90deg, transparent, rgba(0,229,255,0.18), transparent);
+        }
+
+        /* ── RESULTS HEADER ── */
+        .af-results-header {
+          display: flex; align-items: center; gap: 10px;
+          padding: 11px 16px;
+          background: rgba(0,229,255,0.04);
+          border: 1px solid rgba(0,229,255,0.1);
+          border-radius: 10px;
+          font-family: 'Space Mono', monospace;
+          font-size: 11px; letter-spacing: 0.1em;
+          color: rgba(0,229,255,0.65);
+          text-transform: uppercase;
+        }
+        .af-live-dot {
+          width: 7px; height: 7px; border-radius: 50%;
+          background: #00e5ff; box-shadow: 0 0 8px rgba(0,229,255,0.9);
+          animation: afBlink 1.6s ease-in-out infinite;
+          flex-shrink: 0;
+        }
+        @keyframes afBlink {
+          0%,100% { opacity: 1; } 50% { opacity: 0.2; }
+        }
+
+        /* ── MOLECULE CARD ── */
+        .af-mol-card {
+          background: rgba(2,12,22,0.8);
+          border: 1px solid rgba(0,229,255,0.09);
+          border-radius: 20px; padding: 26px;
+          display: grid; grid-template-columns: 1fr 1fr; gap: 24px;
+          position: relative; overflow: hidden;
+          transition: transform 0.4s cubic-bezier(0.23,1,0.32,1),
+                      border-color 0.3s, box-shadow 0.4s;
+        }
+        .af-mol-card::before {
+          content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+          background: linear-gradient(90deg, transparent, rgba(0,229,255,0.3), transparent);
+          opacity: 0; transition: opacity 0.3s;
+        }
+        .af-mol-card:hover::before { opacity: 1; }
+        .af-mol-card:hover {
+          border-color: rgba(0,229,255,0.25);
+          box-shadow: 0 0 50px rgba(0,229,255,0.07), 0 20px 60px rgba(0,0,0,0.35);
+          transform: translateY(-3px);
+        }
+        @keyframes afCardIn {
+          from { opacity: 0; transform: translateY(28px) scale(0.97); }
+          to   { opacity: 1; transform: translateY(0)   scale(1); }
+        }
+
+        @media (max-width: 640px) {
+          .af-mol-card { grid-template-columns: 1fr; }
+          .af-panel { padding: 24px; }
+          .af-title { font-size: clamp(2.5rem,12vw,4rem); }
+        }
+
+        /* ── MOL NAME ── */
+        .af-mol-name {
+          font-family: 'Space Mono', monospace;
+          font-size: 15px; font-weight: 700;
+          color: #e0f7fa; word-break: break-word; line-height: 1.4;
+          margin-bottom: 8px;
+        }
+        .af-badge {
+          display: inline-block; padding: 3px 11px;
+          border-radius: 999px;
+          background: rgba(0,229,255,0.09);
+          border: 1px solid rgba(0,229,255,0.2);
+          color: #00e5ff;
+          font-family: 'Space Mono', monospace;
+          font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+        }
+        .af-data { margin-top: 14px; }
+        .af-data-row {
+          font-family: 'Space Mono', monospace; font-size: 11px;
+          color: rgba(208,238,247,0.5); line-height: 1.85; word-break: break-all;
+        }
+        .af-data-key { color: rgba(0,229,255,0.7); margin-right: 4px; }
+
+        /* ── METRICS ── */
+        .af-metrics { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 16px; }
+        .af-metric {
+          padding: 12px 8px; border-radius: 11px; text-align: center;
+          background: rgba(0,0,0,0.3);
+          border: 1px solid rgba(0,229,255,0.1);
+          transition: border-color 0.25s, box-shadow 0.25s;
+        }
+        .af-metric:hover {
+          border-color: rgba(0,229,255,0.28);
+          box-shadow: 0 0 16px rgba(0,229,255,0.07);
+        }
+        .af-metric-lbl {
+          font-family: 'Space Mono', monospace;
+          font-size: 8.5px; letter-spacing: 0.12em; text-transform: uppercase;
+          color: rgba(0,229,255,0.45); margin-bottom: 5px;
+        }
+        .af-metric-val {
+          font-family: 'Space Mono', monospace;
+          font-size: 14px; font-weight: 700; color: #00e5ff;
+        }
+        .af-metric-acc {
+          background: rgba(170,255,0,0.04);
+          border-color: rgba(170,255,0,0.18);
+        }
+        .af-metric-acc:hover { border-color: rgba(170,255,0,0.38); box-shadow: 0 0 16px rgba(170,255,0,0.08); }
+        .af-metric-acc .af-metric-lbl { color: rgba(170,255,0,0.5); }
+        .af-metric-acc .af-metric-val {
+          color: #aaff00; text-shadow: 0 0 12px rgba(170,255,0,0.5);
+        }
+
+        /* ── IMAGE CONTAINER ── */
+        .af-img-wrap {
+          display: flex; align-items: center; justify-content: center;
+        }
+        .af-img-box {
+          position: relative; padding: 22px;
+          background: rgba(0,229,255,0.025);
+          border: 1px solid rgba(0,229,255,0.1);
+          border-radius: 18px; overflow: hidden;
+        }
+        .af-img-box::before {
+          content: ''; position: absolute; inset: -60%;
+          background: conic-gradient(from 0deg,
+            transparent 65%, rgba(0,229,255,0.08) 78%, transparent 90%);
+          animation: afOrbit 7s linear infinite;
+        }
+        @keyframes afOrbit {
+          from { transform: rotate(0deg); }
+          to   { transform: rotate(360deg); }
+        }
+        .af-mol-img {
+          width: 200px; object-fit: contain; display: block;
+          position: relative; z-index: 1;
+          filter: drop-shadow(0 0 12px rgba(0,229,255,0.18));
+          transition: transform 0.4s cubic-bezier(0.23,1,0.32,1), filter 0.4s;
+        }
+        .af-mol-img:hover {
+          transform: scale(1.1) rotate(3deg);
+          filter: drop-shadow(0 0 24px rgba(0,229,255,0.55));
+        }
+
+        /* ── GRID LAYOUT ── */
+        .af-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 640px) { .af-form-grid { grid-template-columns: 1fr; } }
+        .af-field { display: flex; flex-direction: column; gap: 0; }
+        .af-input-row { display: flex; gap: 8px; }
+        .af-space { height: 20px; }
+        .af-mol-cards-space { display: flex; flex-direction: column; gap: 18px; margin-top: 8px; }
+      `}</style>
+
+      <div className="af-root">
+        {/* Background layers */}
+        <div className="af-grid" />
+        <div className="af-scanlines" />
+        <div className="af-sweep" />
+        <div className="af-blob af-blob-1" />
+        <div className="af-blob af-blob-2" />
+
+        {/* Particles */}
+        {PARTICLES.map((p) => (
+          <div
+            key={p.id}
+            className="af-particle"
+            style={{
+              left: p.left,
+              width: p.width,
+              height: p.height,
+              animationDuration: p.duration,
+              animationDelay: p.delay,
+              opacity: p.opacity,
+            }}
+          />
+        ))}
+
+        {/* Hero */}
+        <div className="af-hero" style={{ position: "relative", zIndex: 10 }}>
+          <p className="af-eyebrow">◈ Generative AI · Drug Discovery · Molecular Design</p>
+          <h1 className="af-title">ATOM FORGE</h1>
+          <p className="af-subtitle-text">
+            Design novel drug-like molecules using state-of-the-art generative AI by specifying
+            target physicochemical properties such as QED, LogP, TPSA, molecular weight, and
+            hydrogen bond characteristics. Synthesizes optimized candidates and visualizes their
+            structures, predicted values, and accuracy in real time.
           </p>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+
+        {/* Main panel */}
+        <div className="af-main" style={{ position: "relative", zIndex: 10 }}>
+          <div className="af-panel">
+            {/* Corner brackets */}
+            <div className="af-c af-c-tl" />
+            <div className="af-c af-c-tr" />
+            <div className="af-c af-c-bl" />
+            <div className="af-c af-c-br" />
+            <div className="af-panel-top-line" />
+
+            {/* Section header */}
+            <h2 className="af-section-title">
+              <span className="af-dna-icon">⬡</span>
+              Molecular Generation Engine
+            </h2>
+            <p className="af-section-sub">
+              Configure target property parameters and initiate AI-driven synthesis.
+            </p>
+
+            {/* Property + Target Value */}
+            <div className="af-form-grid">
+              <div className="af-field">
+                <label className="af-label">Target Property</label>
+                <select
+                  value={targetProperty}
+                  onChange={(e) => setTargetProperty(e.target.value)}
+                  className="af-select"
+                >
+                  {PROPERTY_OPTIONS.map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="af-field">
+                <label className="af-label">Target Value</label>
+                <div className="af-input-row">
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={targetValue}
+                    onChange={(e) => setTargetValue(e.target.value)}
+                    className="af-input"
+                  />
+                  <button
+                    onClick={() =>
+                      setTargetValue((Number(targetValue || 0) + 0.1).toFixed(2))
+                    }
+                    className="af-btn-sm"
+                  >
+                    +0.1
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="af-space" />
+
+            {/* Number of Samples */}
+            <label className="af-label">Number of Samples</label>
+            <div className="af-counter-box">
+              <button
+                onClick={() => setNumSamples((p) => Math.max(1, p - 1))}
+                className="af-btn-sm"
+              >
+                −
+              </button>
+              <span className="af-counter-num">{numSamples}</span>
+              <button
+                onClick={() => setNumSamples((p) => p + 100)}
+                className="af-btn-sm"
+              >
+                +100
+              </button>
+            </div>
+
+            <div className="af-space" />
+
+            {/* Generate button */}
+            <div className="af-btn-generate-wrap">
+              {!loading && (
+                <>
+                  <div className="af-pulse-ring" />
+                  <div className="af-pulse-ring af-pulse-ring-2" />
+                  <div className="af-pulse-ring af-pulse-ring-3" />
+                </>
+              )}
+              <button
+                onClick={generateMolecules}
+                disabled={loading}
+                className="af-btn-generate"
+              >
+                {loading ? (
+                  <span className="af-loading-dots">
+                    <span className="af-dot" />
+                    <span className="af-dot" />
+                    <span className="af-dot" />
+                    <span style={{ marginLeft: 10, fontFamily: "'Space Mono', monospace", fontSize: 12, letterSpacing: "0.14em" }}>
+                      SYNTHESIZING MOLECULES
+                    </span>
+                  </span>
+                ) : (
+                  "▶ Initiate Generation"
+                )}
+              </button>
+            </div>
+
+            {/* Results */}
+            {molecules.length > 0 && (
+              <div style={{ marginTop: 32 }}>
+                <div className="af-sep" />
+                <div className="af-results-header" style={{ marginBottom: 20 }}>
+                  <div className="af-live-dot" />
+                  <span>
+                    {molecules.length} candidate{molecules.length !== 1 ? "s" : ""} generated
+                    &nbsp;·&nbsp; property: {targetProperty}
+                    &nbsp;·&nbsp; target: {targetValue}
+                  </span>
+                </div>
+
+                <div className="af-mol-cards-space">
+                  {molecules.map((m, idx) => (
+                    <div
+                      key={idx}
+                      className="af-mol-card"
+                      style={{
+                        animation: `afCardIn 0.55s cubic-bezier(0.23,1,0.32,1) ${idx * 0.07}s both`,
+                      }}
+                    >
+                      {/* Left */}
+                      <div>
+                        <h3 className="af-mol-name">
+                          {m.systematic_name || m.iupac_name || m.chemical_name || m.name || "Unknown Molecule"}
+                        </h3>
+                        <span className="af-badge">AI Generated · Candidate #{idx + 1}</span>
+
+                        <div className="af-data">
+                          <p className="af-data-row">
+                            <span className="af-data-key">SMILES</span>{m.smiles}
+                          </p>
+                          {(m.iupac_name || m.iupac) && (
+                            <p className="af-data-row">
+                              <span className="af-data-key">IUPAC</span>
+                              {m.iupac_name || m.iupac}
+                            </p>
+                          )}
+                          {m.formula && (
+                            <p className="af-data-row">
+                              <span className="af-data-key">Formula</span>{m.formula}
+                            </p>
+                          )}
+                          {m.common_name && (
+                            <p className="af-data-row">
+                              <span className="af-data-key">Common</span>{m.common_name}
+                            </p>
+                          )}
+                          {typeof m.error === "number" && (
+                            <p className="af-data-row">
+                              <span className="af-data-key">Error</span>{m.error.toFixed(4)}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="af-metrics">
+                          <div className="af-metric">
+                            <p className="af-metric-lbl">Property</p>
+                            <p className="af-metric-val">{m.selected_property || targetProperty}</p>
+                          </div>
+                          <div className="af-metric">
+                            <p className="af-metric-lbl">Value</p>
+                            <p className="af-metric-val">
+                              {typeof m.predicted_property === "number"
+                                ? m.predicted_property.toFixed(4)
+                                : typeof m.predicted_value === "number"
+                                ? m.predicted_value.toFixed(4)
+                                : "—"}
+                            </p>
+                          </div>
+                          <div className="af-metric af-metric-acc">
+                            <p className="af-metric-lbl">Accuracy</p>
+                            <p className="af-metric-val">
+                              {typeof m.accuracy === "number"
+                                ? m.accuracy > 1
+                                  ? `${m.accuracy.toFixed(2)}%`
+                                  : `${(m.accuracy * 100).toFixed(2)}%`
+                                : "—"}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Right: molecule image */}
+                      <div className="af-img-wrap">
+                        <div className="af-img-box">
+                          <img
+                            src={
+                              m.image_base64
+                                ? `data:image/png;base64,${m.image_base64}`
+                                : m.image || ""
+                            }
+                            alt={m.systematic_name || m.chemical_name || m.smiles}
+                            className="af-mol-img"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </>
   );
 }
